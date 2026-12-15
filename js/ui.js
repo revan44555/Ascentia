@@ -97,26 +97,113 @@ const formatPrice = (v, d) => {
     useGrouping: false,
   });
 };
+/* ---- R cetveli: her işlem aynı giriş çizgisine (0R) oturur. Ölçek -2R … +4R. ---- */
+const R_MIN = -2,
+  R_MAX = 4;
+const rPos = v => ((Math.min(R_MAX, Math.max(R_MIN, v)) - R_MIN) / (R_MAX - R_MIN)) * 100;
+/** İşlemin stop'a göre ölçülen hedefi (R cinsinden); hedef ya da stop yoksa null. */
+function targetR(t) {
+  const s = t.stop0 != null ? t.stop0 : t.stop;
+  if (t.tp == null || s == null || s === t.entry) return null;
+  return Math.abs(t.tp - t.entry) / Math.abs(t.entry - s);
+}
+function rTrack(t) {
+  if (risk(t) == null) {
+    const s = t.stop0 != null ? t.stop0 : t.stop;
+    return `<span class="rt none">${s == null ? "Stop girilmedi, R hesaplanamıyor" : "Stop geçersiz, R hesaplanamıyor"}</span>`;
+  }
+  const v = rr(t),
+    tp = targetR(t),
+    zero = rPos(0);
+  let bar = "";
+  if (v != null) {
+    const x = rPos(v);
+    bar = `<i class="rt-bar ${v < 0 ? "dn" : ""}" style="left:${Math.min(x, zero).toFixed(1)}%;width:${Math.abs(x - zero).toFixed(1)}%"></i>`;
+  } else if (tp != null)
+    bar = `<i class="rt-bar plan" style="left:${zero.toFixed(1)}%;width:${(rPos(tp) - zero).toFixed(1)}%"></i>`;
+  const label =
+    "R cetveli: " +
+    (v != null ? "sonuç " + formatR(v) : "açık işlem") +
+    (tp != null ? ", hedef " + formatR(tp) : "");
+  return `<span class="rt" role="img" aria-label="${esc(label)}">${bar}<i class="rt-stop" style="left:${rPos(-1).toFixed(1)}%"></i><i class="rt-zero" style="left:${zero.toFixed(1)}%"></i>${tp != null ? `<i class="rt-tp" style="left:${rPos(tp).toFixed(1)}%"></i>` : ""}</span>`;
+}
+
+/* ---- Fiyat merdiveni: stop, giriş, hedef ve çıkış fiyat sırasıyla dikey dizilir. ---- */
+const RUNG_GAP = 32;
+function priceLadder({ dir, entry, stop, stop0, tp, exit, digits }) {
+  const base = stop0 != null ? stop0 : stop;
+  const sign = dir === "SHORT" ? -1 : 1;
+  // R yalnız stop doğru taraftaysa anlamlıdır
+  const unit = entry != null && base != null ? (entry - base) * sign : null;
+  const rungs = [
+    { cls: "tp", name: "Hedef", v: tp },
+    { cls: "ex", name: "Çıkış", v: exit },
+    { cls: "en", name: "Giriş", v: entry },
+    { cls: "sl", name: "Stop", v: stop },
+    { cls: "sl", name: "İlk stop", v: stop0 },
+  ].filter(x => x.v != null && x.v > 0);
+  if (entry == null || rungs.length < 2) return "";
+  rungs.sort((a, b) => b.v - a.v);
+  const hi = rungs[0].v,
+    lo = rungs[rungs.length - 1].v,
+    span = hi - lo || 1,
+    height = Math.max(150, (rungs.length - 1) * RUNG_GAP);
+  let prev = -RUNG_GAP;
+  for (const r of rungs) {
+    r.y = Math.max(prev + RUNG_GAP, ((hi - r.v) / span) * height);
+    prev = r.y;
+  }
+  const total = prev;
+  const y = cls => (rungs.find(r => r.cls === cls) || {}).y;
+  const zone = (a, b, kind) =>
+    a == null || b == null
+      ? ""
+      : `<i class="zone ${kind}" style="top:${(Math.min(a, b) + 16).toFixed(0)}px;height:${Math.abs(a - b).toFixed(0)}px"></i>`;
+  return `<div class="ladder" style="height:${(total + 32).toFixed(0)}px">${zone(y("en"), y("sl"), "risk")}${zone(y("en"), y("tp"), "gain")}${rungs
+    .map(
+      r =>
+        `<div class="rung ${r.cls}" style="top:${(r.y + 16).toFixed(0)}px"><span>${r.name}</span><b>${esc(formatPrice(r.v, digits))}</b><em>${unit > 0 && r.cls !== "en" ? formatR(((r.v - entry) * sign) / unit) : ""}</em></div>`
+    )
+    .join("")}</div>`;
+}
+
+/* ---- Rota: kapanmış işlemlerin kümülatif P&L'i bir yükseklik profili olarak ---- */
+function routeProfile(trades) {
+  const points = equityPoints(trades).slice(-41);
+  if (points.length < 3)
+    return `<p class="route-empty">İki işlem kapandığında rotan burada çizilir.</p>`;
+  const values = points.map(p => p.equity),
+    hi = Math.max(...values),
+    lo = Math.min(...values),
+    span = hi - lo || 1,
+    X = i => (i / (points.length - 1)) * 100,
+    Y = v => 6 + (1 - (v - lo) / span) * 88,
+    line = points
+      .map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(2)} ${Y(p.equity).toFixed(2)}`)
+      .join(""),
+    top = values.lastIndexOf(hi),
+    last = points.length - 1,
+    fall = hi - values[last];
+  const dot = (i, cls) =>
+    `<i class="${cls}" style="left:${X(i).toFixed(2)}%;top:${Y(values[i]).toFixed(2)}%"></i>`;
+  return `<div class="route"><div class="route-plot">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="${line}L100 100L0 100Z"/>${lo <= 0 && hi >= 0 ? `<line class="base" x1="0" x2="100" y1="${Y(0).toFixed(2)}" y2="${Y(0).toFixed(2)}"/>` : ""}<path class="line" d="${line}"/></svg>
+${dot(top, "flag")}${dot(last, "pt now")}</div>
+<p class="route-key"><span>Son ${last} kapanış</span><span>Zirve <b class="blur-pl">${money(hi)}</b></span><span>${fall > 0.004 ? `Zirveden <b class="blur-pl">${money(-fall)}</b>` : "<b>Zirvedesin</b>"}</span></p></div>`;
+}
+
 function tradeCard(t) {
   const p = pnl(t),
-    r = rr(t);
-  const bits = [
-    t.setup,
-    t.emo,
-    r != null ? formatR(r) : "",
-    t.plan === "hayır" ? "plan dışı" : "",
-    t.mist,
-  ].filter(Boolean);
-  return `<a href="#/trades/${encodeURIComponent(t.id)}" class="block"><div class="card trade-card" style="--stripe:var(--${p == null ? "subtle" : p > 0 ? "up" : p < 0 ? "dn" : "muted"})">
-<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-<div style="min-width:0">
-<div style="display:flex;align-items:center;gap:8px"><p class="truncate" style="font-weight:500;letter-spacing:-.02em">${esc(t.symbol)}</p>${badge(t.dir === "LONG" ? "Long" : "Short", t.dir === "LONG" ? "up" : "dn")}</div>
-<p class="mono tc-px" style="margin-top:4px;font-size:13px"><span class="nw">${esc(formatPrice(t.entry, priceDecimals(t)))}${t.exit != null ? " → " + esc(formatPrice(t.exit, priceDecimals(t))) : ""}</span> <span class="muted nw">× ${esc(String(t.qty))}</span></p>
-<p class="subtle" style="margin-top:2px;font-size:12px">${esc(formatWhen(t.date))}</p>
-</div>
-<p class="mono" style="font-size:15px;font-weight:500;${p == null ? "color:var(--fg);font-size:15px" : "color:var(--" + pnlClass(p) + ")"}">${p == null ? "Açık" : money(p)}</p>
-</div>
-${bits.length ? `<p class="subtle truncate" style="margin-top:8px;font-size:13px">${esc(bits.join(" · "))}</p>` : ""}
+    r = rr(t),
+    digits = priceDecimals(t);
+  const bits = [t.setup, t.emo, t.plan === "hayır" ? "plan dışı" : "", t.mist].filter(Boolean);
+  return `<a href="#/trades/${encodeURIComponent(t.id)}" class="block"><div class="card trade-card">
+<div class="tc-sym"><b class="truncate">${esc(t.symbol)}</b>${badge(t.dir === "LONG" ? "Long" : "Short", t.dir === "LONG" ? "up" : "dn")}</div>
+<p class="tc-pl ${p == null ? "" : pnlClass(p)}">${p == null ? "Açık" : money(p)}</p>
+<p class="tc-px"><span class="nw">${esc(formatPrice(t.entry, digits))}${t.exit != null ? " → " + esc(formatPrice(t.exit, digits)) : ""}</span> <span class="muted nw">× ${esc(String(t.qty))}</span></p>
+<p class="tc-when">${esc(formatWhen(t.date))}</p>
+<div class="tc-track">${rTrack(t)}<span class="tc-r ${r == null ? "muted" : pnlClass(r)}">${r == null ? "" : formatR(r)}</span></div>
+${bits.length ? `<p class="tc-bits truncate">${esc(bits.join(", "))}</p>` : ""}
 </div></a>`;
 }
 function chipRow(items, value, group, allowOff) {
@@ -144,9 +231,48 @@ function accChips() {
   f();
 })();
 
-function typedConfirm(m) {
-  const v = prompt(m + "\n\nOnaylamak için SİL yaz.");
-  return v != null && v.trim().toLocaleUpperCase("tr-TR").replace("İ", "I") === "SIL";
+/* ---- Onay penceresi ----
+ * Tarayıcı <dialog> destekliyorsa uygulamanın kendi penceresi; desteklemiyorsa (ve testlerin sahte
+ * DOM'unda) tarayıcının confirm/prompt'u. Her iki yolda da onay gelince onYes çalışır. */
+const hasDialog = () => typeof HTMLDialogElement === "function";
+const isDeleteWord = v =>
+  v != null && v.trim().toLocaleUpperCase("tr-TR").replace("İ", "I") === "SIL";
+
+/** Kendi penceremiz: Promise<boolean>. typed: onay için "SİL" yazdırır. */
+function askDialog(message, { title, ok, cancel = "Vazgeç", typed = false, alt = "" }) {
+  return new Promise(resolve => {
+    const d = document.createElement("dialog");
+    d.className = "ask" + (typed ? " danger" : "");
+    d.setAttribute("aria-labelledby", "askT");
+    d.innerHTML = `<form method="dialog"><h2 id="askT">${esc(title)}</h2>${message ? `<p class="msg">${esc(message)}</p>` : ""}
+${typed ? `<label class="fld"><span>Onaylamak için SİL yaz</span><input class="inp" name="word" autocomplete="off" autocapitalize="characters"></label>` : ""}
+<div class="row"><button class="btn ${typed ? "danger" : "primary"}" value="yes"${typed ? " disabled" : ""}>${esc(ok)}</button><button class="btn secondary" value="no" formnovalidate${typed ? "" : " autofocus"}>${esc(cancel)}</button>${alt ? `<button class="btn danger alt" value="alt" formnovalidate>${esc(alt)}</button>` : ""}</div></form>`;
+    const word = d.querySelector("[name=word]"),
+      yes = d.querySelector('[value="yes"]');
+    // Enter formun ilk düğmesini (onay) gönderir; düğme kapalıyken tarayıcı hiçbir şey yapmaz
+    if (word) word.addEventListener("input", () => (yes.disabled = !isDeleteWord(word.value)));
+    const dismiss = () => d.close("no");
+    window.addEventListener("hashchange", dismiss);
+    d.addEventListener("close", () => {
+      window.removeEventListener("hashchange", dismiss);
+      d.remove();
+      // alt verilmişse üç yönlü sonuç ("yes" | "alt" | "no"); değilse true/false
+      resolve(alt ? d.returnValue || "no" : d.returnValue === "yes");
+    });
+    document.body.appendChild(d);
+    d.showModal();
+  });
+}
+/** Geri dönüşü zor işlemler: kullanıcı "SİL" yazarsa onYes çalışır. detail: neyin silineceği. */
+function typedConfirm(title, onYes, { ok = "Sil", detail = "" } = {}) {
+  if (!hasDialog()) {
+    const text = title + (detail ? "\n" + detail : "");
+    if (isDeleteWord(prompt(text + "\n\nOnaylamak için SİL yaz."))) onYes();
+    return;
+  }
+  askDialog(detail, { title, ok, typed: true }).then(yes => {
+    if (yes) onYes();
+  });
 }
 
 /* Ortak tıklamalar: ipucu, tarih aralığı, hesap filtresi */

@@ -70,10 +70,16 @@ const ok = (n, c, d) => {
   const page = await ctx.newPage();
   const errs = [];
   page.on("pageerror", e => errs.push(e.message));
-  page.on("dialog", d => d.accept(d.type() === "prompt" ? "SİL" : undefined));
+  // silme onayı uygulamanın kendi <dialog> penceresinde
+  const typeDelete = async () => {
+    await page.fill("dialog.ask [name=word]", "SİL");
+    await page.click('dialog.ask [value="yes"]');
+  };
   await page.addInitScript(
     ([t]) => {
-      if (!localStorage.getItem("tj_trades_v1")) {
+      // yalnız ilk açılışta tohumla: sıfırlama testinde veri geri gelmesin
+      if (!sessionStorage.getItem("seeded")) {
+        sessionStorage.setItem("seeded", "1");
         localStorage.setItem("tj_trades_v1", JSON.stringify(t));
         localStorage.setItem(
           "tj_acc_v1",
@@ -155,6 +161,7 @@ const ok = (n, c, d) => {
     acc0.name === "Ana2" && acc0.balance === 777 && acc0.cur === "EUR"
   );
   await page.click('[data-act="delacc"] >> nth=1');
+  await typeDelete();
   await page.waitForTimeout(250);
   ok("boş hesap silindi", (await page.evaluate(() => state.accounts.length)) === 1);
   // 6) Ana ekran: P&L gizle
@@ -176,6 +183,19 @@ const ok = (n, c, d) => {
   await page.waitForSelector('[data-act="deltrade"]');
   const n0 = await page.evaluate(() => state.trades.length);
   await page.click('[data-act="deltrade"]');
+  ok("onay düğmesi SİL yazılmadan kapalı", await page.isDisabled('dialog.ask [value="yes"]'));
+  await page.fill("dialog.ask [name=word]", "evet");
+  await page.press("dialog.ask [name=word]", "Enter");
+  ok("yanlış kelimede Enter silmez", (await page.evaluate(() => state.trades.length)) === n0);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("dialog.ask", { state: "detached" });
+  ok("Esc vazgeçer", (await page.evaluate(() => state.trades.length)) === n0);
+  await page.click('[data-act="deltrade"]');
+  await page.click('dialog.ask [value="no"]');
+  ok("Vazgeç silmez", (await page.evaluate(() => state.trades.length)) === n0);
+  await page.click('[data-act="deltrade"]');
+  await page.fill("dialog.ask [name=word]", "sil");
+  await page.press("dialog.ask [name=word]", "Enter");
   await page.waitForTimeout(300);
   ok("sil", (await page.evaluate(() => state.trades.length)) === n0 - 1);
   await page.click(".toast-act");
@@ -235,6 +255,94 @@ const ok = (n, c, d) => {
     "tam kapanış",
     (await page.evaluate(() => state.trades.find(t => t.id === "op1").exit)) === 1.106
   );
+  // 11) Yedek geri yükleme onayı, sonra tam sıfırlama
+  await page.goto(base + "#/more/data");
+  const before = await page.evaluate(() => state.trades.length);
+  const backup = JSON.stringify({
+    schemaVersion: 3,
+    accounts: [{ id: "a1", name: "Yedek", balance: 1 }],
+    trades: [mkTrade(99)],
+  });
+  const upload = () =>
+    page.setInputFiles('[data-file="json"]', {
+      name: "y.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(backup),
+    });
+  await upload();
+  await page.click('dialog.ask [value="no"]');
+  ok(
+    "geri yükleme iptali veriyi korur",
+    (await page.evaluate(() => state.trades.length)) === before
+  );
+  await upload();
+  await page.click('dialog.ask [value="yes"]');
+  await page.waitForTimeout(300);
+  ok("geri yükleme uygulanır", (await page.evaluate(() => state.trades.length)) === 1);
+  await page.click('[data-act="clear"]');
+  await typeDelete();
+  await page.waitForTimeout(400);
+  await page.reload();
+  await page.waitForSelector(".empty-hero");
+  ok("sıfırlama kalıcı", (await page.evaluate(() => state.trades.length)) === 0);
+  // 11b) Dosya bağlama: Esc dosyaya dokunmaz, "yaz" seçeneği bilinçli
+  await page.goto(base + "#/more/data");
+  await page.evaluate(() => {
+    fh = null;
+    state.file = "none";
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    const body = JSON.stringify({
+      accounts: [{ id: "f1", name: "Dosya", balance: 1 }],
+      trades: [],
+    });
+    window.__written = [];
+    window.showSaveFilePicker = async () => ({
+      name: "d.json",
+      getFile: async () => ({
+        size: 9,
+        text: async () =>
+          body.replace(
+            '"trades":[]',
+            '"trades":[{"id":"x","symbol":"AAA","dir":"LONG","entry":1,"qty":1,"date":"2026-01-01T10:00"}]'
+          ),
+      }),
+      createWritable: async () => ({
+        write: async d => window.__written.push(d),
+        close: async () => {},
+      }),
+      queryPermission: async () => "granted",
+      requestPermission: async () => "granted",
+    });
+  });
+  const hasLink = (await page.locator('[data-act="linkfile"]').count()) > 0;
+  if (hasLink) {
+    await page.click('[data-act="linkfile"]');
+    await page.waitForSelector("dialog.ask");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    ok(
+      "Esc: dosyaya yazılmadı, bağlantı kurulmadı",
+      await page.evaluate(() => (window.__written || []).length === 0 && state.file !== "ok")
+    );
+  }
+  await page.goto(base + "#/");
+  // 12) Çevrimdışı: service worker kabuğu ve yazı tiplerini verir
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.waitForSelector(".empty-hero");
+  ok(
+    "çevrimdışı açılış + yazı tipi",
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const f = await document.fonts.load('800 20px "Sofia Sans XC"', "Bugün");
+      return f.length > 0 && f.every(x => x.status === "loaded");
+    })
+  );
+  await ctx.setOffline(false);
   ok("sayfa hatası yok", errs.length === 0, errs.join("|"));
   console.log("\n" + pass + " geçti, " + fail + " kaldı");
   await b.close();

@@ -109,7 +109,7 @@ function showFormErr(msg) {
 }
 function tagSection(kind, label, items, key) {
   return `<div>
-<p style="margin-bottom:6px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">${label}</p>
+<p class="flabel">${label}</p>
 ${chipRow(
   items.map(x => ({ v: x, l: x })),
   form[key],
@@ -156,11 +156,11 @@ function liveHint() {
     if (form.dir === "LONG" && t <= e) m = "Long için hedef girişin üstünde olmalı.";
     else if (form.dir === "SHORT" && t >= e) m = "Short için hedef girişin altında olmalı.";
   }
-  const err = m ? `<p class="dn" style="font-size:13px;margin-bottom:8px">${m}</p>` : "";
+  const err = m ? `<p class="dn ferr">${m}</p>` : "";
   if (e == null || q == null || q <= 0)
     return (
       err +
-      `<p class="subtle" style="font-size:13px">Giriş, stop ve lot girince risk ve R otomatik hesaplanır.</p>`
+      `<p class="subtle">Giriş, stop ve lot girince merdiven, risk ve R burada kendiliğinden oluşur.</p>`
     );
   const tr = {
     id: "__new",
@@ -180,27 +180,36 @@ function liveHint() {
     rw = rk != null && t != null && !m ? Math.abs(t - e) / Math.abs(e - st) : null,
     pl = x != null && !m ? pnl(tr) : null;
   const c = (l, v, cl) => `<div><span>${l}</span><b class="mono ${cl || ""}">${v}</b></div>`;
+  const ladder = priceLadder({
+    dir: tr.dir,
+    entry: e,
+    stop: st,
+    stop0: num(form.stop0),
+    tp: t,
+    exit: x,
+    digits: priceDecimals({ entry: e, stop: st, tp: t, exit: x, stop0: num(form.stop0) }),
+  });
   const nb =
     rk != null && rp == null
-      ? `<p class="subtle" style="font-size:13px;margin-top:8px">Risk % için Daha → Hesaplar'dan bakiye gir.</p>`
+      ? `<p class="subtle">Risk % için Daha → Hesaplar'dan bakiye gir.</p>`
       : "";
   return (
     err +
-    `<div class="pv">${c("Risk", rk == null ? "—" : numF(rk, 2))}${c("Risk %", rp == null ? "—" : numF(rp, 2) + "%")}${c("Ödül/risk", rw == null ? "—" : "1:" + numF(rw, 1))}${c("Sonuç", pl == null ? "—" : money(pl), pl == null ? "" : pnlClass(pl))}</div>${nb}`
+    `${ladder}<div class="pv">${c("Risk", rk == null ? "—" : numF(rk, 2))}${c("Risk %", rp == null ? "—" : numF(rp, 2) + "%")}${c("Ödül/risk", rw == null ? "—" : "1:" + numF(rw, 1))}${c("Sonuç", pl == null ? "—" : money(pl), pl == null ? "" : pnlClass(pl))}</div>${nb}`
   );
 }
 function viewAdd() {
   const existing = form.id ? state.trades.find(t => t.id === form.id) : null;
-  return `<div class="stack4">
+  return `<div class="stack4 addpage">
 <h1 class="vh">${existing ? "İşlemi düzenle" : "Yeni işlem"}</h1>${existing ? `<p class="edit-note">İşlemi düzenliyorsun · ${esc(existing.symbol)}</p>` : ""}
 ${Core.fill("add.top", { form })}
 <div class="stack4 addgrid">
-<div class="card s3" style="padding:16px">
+<div class="card s3">
 <div><label class="fld"><span>Tarih / saat</span><input class="inp" data-f="date" type="datetime-local" value="${esc(form.date)}"></label><p class="ferr" id="fe-date" role="alert"></p>
 <div class="chips scroll" style="margin-top:8px"><button type="button" class="chip off" data-qd="0">Şimdi</button><button type="button" class="chip off" data-qd="60">1 sa önce</button><button type="button" class="chip off" data-qd="240">4 sa önce</button><button type="button" class="chip off" data-qd="1440">Dün</button></div></div>
 ${
   state.accounts.length > 1
-    ? `<div><p style="margin-bottom:6px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">Hesap</p>${chipRow(
+    ? `<div><p class="flabel">Hesap</p>${chipRow(
         state.accounts.map(a => ({ v: a.id, l: a.name })),
         form.acc || state.accounts[0].id,
         "acc",
@@ -211,7 +220,7 @@ ${
 <p class="sec">Enstrüman</p>
 <div><label class="fld"><span>Sembol</span><input class="inp" data-f="symbol" placeholder="NAS100" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(form.symbol)}"></label><p class="ferr" id="fe-symbol" role="alert"></p></div>
 <div id="symsug">${symHint(true)}</div>
-<div><p style="margin-bottom:6px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">Yön</p><div class="dirbtn"><button type="button" aria-pressed="${form.dir === "LONG"}" class="long ${form.dir === "LONG" ? "on" : ""}" data-chip="dir" data-v="LONG" data-off="0">Long ↑</button><button type="button" aria-pressed="${form.dir === "SHORT"}" class="short ${form.dir === "SHORT" ? "on" : ""}" data-chip="dir" data-v="SHORT" data-off="0">Short ↓</button></div></div>
+<div><p class="flabel">Yön</p><div class="dirbtn"><button type="button" aria-pressed="${form.dir === "LONG"}" class="long ${form.dir === "LONG" ? "on" : ""}" data-chip="dir" data-v="LONG" data-off="0">Long ↑</button><button type="button" aria-pressed="${form.dir === "SHORT"}" class="short ${form.dir === "SHORT" ? "on" : ""}" data-chip="dir" data-v="SHORT" data-off="0">Short ↓</button></div></div>
 <p class="sec">Seviyeler</p>
 <div class="grid2">${textField("entry", "Giriş")}${textField("stop", "Stop-loss")}</div>
 <div class="grid2">${textField("tp", "Hedef")}${textField("qty", "Lot / adet")}</div>
@@ -223,17 +232,17 @@ ${
 <button type="button" class="btn lg secondary" data-act="togglemore" aria-expanded="${moreOpen}">${moreOpen ? "Ayrıntıları gizle" : "Ayrıntılar: etiket, not, çıkış zamanı"}</button>
 ${
   moreOpen
-    ? `<div class="card s3" style="padding:16px">
+    ? `<div class="card s3">
 <div><label class="fld"><span>Çıkış zamanı</span><input class="inp" data-f="exitDate" type="datetime-local" value="${esc(form.exitDate)}"></label><p class="ferr" id="fe-exitDate" role="alert"></p><div class="chips" style="margin-top:8px"><button type="button" class="chip off" data-qx="0">Şimdi</button><button type="button" class="chip off" data-qx="60">Girişten 1 sa sonra</button></div></div>
 ${tagSection("setups", "Setup", state.tags.setups, "setup")}
 ${tagSection("emos", "Duygu", state.tags.emos, "emo")}
-<div><p style="margin-bottom:6px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">İşlem puanı (uygulama kalitesi)</p>${chipRow(
+<div><p class="flabel">İşlem puanı (uygulama kalitesi)</p>${chipRow(
         [1, 2, 3, 4, 5].map(n => ({ v: String(n), l: n + " ★" })),
         form.rt,
         "rt",
         true
       )}</div>
-<div id="planwrap" ${form.exit ? "" : "hidden"}><p style="margin-bottom:6px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">Plana uydun mu?</p>${chipRow(
+<div id="planwrap" ${form.exit ? "" : "hidden"}><p class="flabel">Plana uydun mu?</p>${chipRow(
         [
           { v: "evet", l: "Uydum" },
           { v: "hayır", l: "Uymadım" },
@@ -243,8 +252,8 @@ ${tagSection("emos", "Duygu", state.tags.emos, "emo")}
         true
       )}</div>
 ${tagSection("mists", "Hata", state.tags.mists, "mist")}
-<div><p style="margin-bottom:6px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">Görsel (chart ekran görüntüsü)</p>
-${form.img ? `<img src="${esc(form.img)}" alt="İşlem grafiği" style="width:100%;border-radius:10px;display:block">` : `<p class="subtle" style="font-size:13px">Henüz görsel yok.</p>`}
+<div><p class="flabel">Görsel (chart ekran görüntüsü)</p>
+${form.img ? `<img src="${esc(form.img)}" alt="İşlem grafiği" class="shot">` : `<p class="subtle" style="font-size:13px">Henüz görsel yok.</p>`}
 <div class="acc-f" style="margin-top:8px"><label class="btn sm secondary" style="cursor:pointer">Görsel seç<input type="file" accept="image/*" hidden data-file="img"></label>${form.img ? `<button type="button" class="btn sm ghost" data-act="imgdel">Kaldır</button>` : ""}</div></div>
 <label class="fld"><span>Not</span><textarea class="inp" rows="3" data-f="notes">${esc(form.notes)}</textarea></label>
 <details class="dt adv" ${techOpen() ? "open" : ""}><summary>Gelişmiş: ilk stop, kur, çarpan</summary><div class="stack4" style="margin:8px 0">
@@ -257,7 +266,7 @@ ${textField("fx", "P&L kuru (işlem → hesap para birimi, boşsa 1)")}
 }
 </div>
 </div>
-<div class="savebar"><p id="err" class="dn" role="alert" style="font-size:14px;color:var(--dn);margin-bottom:6px"></p><button type="button" class="btn lg primary" data-act="save">Kaydet</button></div>
+<div class="savebar"><p id="err" class="dn ferr ferr-main" role="alert"></p><button type="button" class="btn lg primary" data-act="save">Kaydet</button></div>
 </div>`;
 }
 
@@ -522,7 +531,7 @@ Core.nav({
   label: "Ekle",
   order: 30,
   cls: "add",
-  side: `<path d="M5 12h14"/><path d="M12 5v14"/>`,
+  side: `<path d="M12 5v14M5 12h14"/>`,
   bottom: `<path d="M12 5v14M5 12h14"/>`,
 });
 Core.route("/add", { nav: "/add", enter: enterAdd, view: viewAdd });
@@ -628,7 +637,7 @@ function symHint(strict) {
     nm = r.exact || r.auto;
   if (nm) {
     const i = SYMS.find(x => x[0] === nm);
-    return `<p class="subtle" style="font-size:13px">${nm !== raw.toUpperCase() ? `<span class="up">→ ${esc(nm)}</span> · ` : ""}${i ? esc(i[2] + " · " + i[3]) + (i[2] === "Forex" && !nm.endsWith("USD") ? " · ⚠ P&L " + nm.slice(3, 6) + " cinsinden · kuru ek alanlara gir" : "") : "Özel sembol · çarpan 1 (vadeli ise ek alanlardan gir)"}</p>`;
+    return `<p class="subtle">${nm !== raw.toUpperCase() ? `<span class="up">→ ${esc(nm)}</span> · ` : ""}${i ? esc(i[2] + " · " + i[3]) + (i[2] === "Forex" && !nm.endsWith("USD") ? " · ⚠ P&L " + nm.slice(3, 6) + " cinsinden · kuru ek alanlara gir" : "") : "Özel sembol · çarpan 1 (vadeli ise ek alanlardan gir)"}</p>`;
   }
-  return `<div class="chips">${r.sug.map(x => `<button type="button" class="chip off" data-sym="${esc(x)}">${esc(x)}</button>`).join("")}</div>${strict ? `<p class="dn" style="font-size:13px;margin-top:6px">"${esc(raw)}" listede yok.${r.sug.length ? " Yukarıdan birini seç ya da" : ""} <button type="button" class="chip off" data-act="addsym" style="height:32px">özel sembol olarak ekle</button></p>` : ""}`;
+  return `<div class="chips">${r.sug.map(x => `<button type="button" class="chip off" data-sym="${esc(x)}">${esc(x)}</button>`).join("")}</div>${strict ? `<p class="dn">"${esc(raw)}" listede yok.${r.sug.length ? " Yukarıdan birini seç ya da" : ""} <button type="button" class="chip off" data-act="addsym" >özel sembol olarak ekle</button></p>` : ""}`;
 }

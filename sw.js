@@ -4,13 +4,17 @@
  * değişip stamp çalıştırılmazsa `npm test` kırılır. Önbellek adı hash'ten türer: içerik değişince ad
  * değişir, eski önbellek silinir, ve sayfa ile betikleri HER ZAMAN aynı sürümden gelir
  * (eskiden eski/yeni dosyalar karışabiliyordu). */
-const ASSET_HASH = "82d9ef065d17";
+const ASSET_HASH = "a76143bea186";
 const CACHE = "ascentia-" + ASSET_HASH;
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./css/style.css",
+  "./fonts/sans-latin.woff2",
+  "./fonts/sans-latin-ext.woff2",
+  "./fonts/display-latin.woff2",
+  "./fonts/display-latin-ext.woff2",
   "./icon-192.png",
   "./icon-512.png",
   "./icon-maskable-512.png",
