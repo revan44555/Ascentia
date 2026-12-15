@@ -22,22 +22,19 @@ function propStatus() {
 function propCard() {
   const st = propStatus();
   if (!st.length) return "";
-  const limit = (name, u, l, percent = false) => {
-    if (u == null)
-      return `<div class="limit"><div><span>${name}</span><span class="muted">Bakiye gerekli</span></div></div>`;
+  const bar = (u, l, percent = false) => {
+    if (u == null) return '<span class="muted">Bakiye gerekli</span>';
     const p = Math.min(100, Math.round((u / l) * 100));
-    const tone = p >= 100 ? "dn" : p >= 80 ? "warn" : "";
-    const unit = percent ? "%" : "";
-    return `<div class="limit"><div><span>${name}</span><span class="${tone}">${numF(u, 2)}${unit} / ${numF(l, percent ? 2 : 0)}${unit} (%${p})</span></div><div class="gauge" role="img" aria-label="Limitin yüzde ${p} kadarı kullanıldı"><b class="${tone}" style="width:${p}%"></b></div></div>`;
+    return `<span class="mono ${p >= 100 ? "dn" : p >= 80 ? "warn" : ""}">${numF(u, 2)}${percent ? "%" : ""} / ${numF(l, percent ? 2 : 0)}${percent ? "%" : ""} (%${p})</span>`;
   };
-  return `<div class="card"><p class="sect-h">Hesap limitleri</p><div class="divide">${st.map(x => (x.dl ? limit(esc(x.name) + ", günlük kayıp", x.used, x.dl) : "") + (x.md ? limit(esc(x.name) + ", düşüş", x.dd, x.md, true) : "")).join("")}</div></div>`;
+  return `<div class="card"><p class="lbl">Hesap limitleri</p><div class="divide" style="margin-top:8px">${st.map(x => (x.dl ? `<div class="rowline"><span>${esc(x.name)} · günlük kayıp</span>${bar(x.used, x.dl)}</div>` : "") + (x.md ? `<div class="rowline"><span>${esc(x.name)} · düşüş</span>${bar(x.dd, x.md, true)}</div>` : "")).join("")}</div></div>`;
 }
 function limitBanner() {
   const b = propStatus().filter(
     x => (x.dl && x.used >= x.dl) || (x.md && x.dd != null && x.dd >= x.md)
   );
   return b.length
-    ? `<div class="card alarm" role="alert"><p class="dn">${b.map(x => esc(x.name) + ": " + (x.dl && x.used >= x.dl ? "günlük kayıp limiti doldu" : "maks. düşüş limitine ulaşıldı")).join(". ")}.</p></div>`
+    ? `<div class="card" style="border-color:var(--dn)"><p class="dn">⚠ ${b.map(x => esc(x.name) + ": " + (x.dl && x.used >= x.dl ? "günlük kayıp limiti doldu" : "maks. düşüş limitine ulaşıldı")).join(" · ")}</p></div>`
     : "";
 }
 
@@ -61,7 +58,7 @@ function ddCard(trades) {
       const x = closedAt(t).slice(0, 10).split("-");
       return x[2] + "." + x[1] + "." + x[0].slice(2);
     };
-  return `<div class="card"><p class="sect-h">Zirveden düşüş</p><p class="lbl">En derin ${money(mn, 2)}</p><svg role="img" aria-label="Düşüş eğrisi" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:110px;display:block;margin-top:8px"><path d="${d} L${W} 6 L0 6 Z" fill="var(--dn)" opacity=".16"/><path d="${d}" fill="none" stroke="var(--dn)" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="0" x2="${W}" y1="6" y2="6" stroke="var(--border)"/></svg><div class="range-ends"><span>${dt(cl[0])}</span><span>${dt(cl[cl.length - 1])}</span></div></div>`;
+  return `<div class="card"><p class="lbl">Düşüş eğrisi (zirveden uzaklık) · en derin ${money(mn, 2)}</p><svg role="img" aria-label="Düşüş eğrisi" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:110px;display:block;margin-top:8px"><path d="${d} L${W} 6 L0 6 Z" fill="var(--dn)" opacity=".16"/><path d="${d}" fill="none" stroke="var(--dn)" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="0" x2="${W}" y1="6" y2="6" stroke="var(--border)"/></svg><div class="bar" style="grid-template-columns:1fr auto;margin-top:6px"><span>${dt(cl[0])}</span><span>${dt(cl[cl.length - 1])}</span></div></div>`;
 }
 function monthRows(trades) {
   const m = new Map();
@@ -99,7 +96,7 @@ function insightsCard(trades) {
   const nCl = trades.filter(t => pnl(t) != null).length;
   if (nCl < 10)
     return nCl
-      ? `<div class="card"><p class="sect-h">Bulgular</p><p class="subtle">10 kapanmış işlemden sonra kalıp analizi burada görünür (şu an ${nCl}).</p></div>`
+      ? `<div class="card"><p class="lbl">Bulgular</p><p class="subtle" style="margin-top:6px;font-size:14px">10 kapanmış işlemden sonra kalıp analizi burada görünür (şu an ${nCl}).</p></div>`
       : "";
   const out = [];
   // "Belirsiz" (geçersiz tarihli işlem) de bulgulara karışmaz
@@ -141,7 +138,7 @@ function insightsCard(trades) {
   const b = bestSetup(trades);
   if (b && b.net > 0) out.push("En iyi setup: " + b.key + ", " + b.n + " işlem " + money(b.net));
   return out.length
-    ? `<div class="card"><p class="sect-h">Bulgular</p><ul class="finds">${out.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`
+    ? `<div class="card"><p class="lbl">Bulgular</p><ul class="finds">${out.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`
     : "";
 }
 function barList(rows) {
@@ -173,7 +170,7 @@ function distCards(trades) {
   const hr = [...h.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([k, v]) => ({ k: k + ":00", v, t: money(v, 0) }));
-  return `<div class="card"><p class="sect-h">R dağılımı (işlem sayısı)</p>${rs.length ? barList(rb) : '<p class="muted">Stop girilmiş işlem yok.</p>'}</div><div class="card"><p class="sect-h">Kapanış saatine göre net</p>${barList(hr)}</div>`;
+  return `<div class="card"><p class="lbl">R dağılımı (işlem sayısı)</p>${rs.length ? barList(rb) : '<p class="muted">Stop girilmiş işlem yok.</p>'}</div><div class="card"><p class="lbl">Kapanış saatine göre net</p>${barList(hr)}</div>`;
 }
 function wkKey() {
   const d = new Date(),
@@ -192,10 +189,10 @@ const CHK = [
 const chkKey = () => "tj_chk_" + todayStamp();
 function checklistCard() {
   const v = readLocal(chkKey());
-  return `<details class="dt"><summary>İşlem öncesi kontrol <span id="chkN" class="mono">${[...v].filter(c => c === "1").length}/${CHK.length}</span></summary><div class="gap2" style="margin:4px 0">${CHK.map((x, i) => `<label class="chk"><input type="checkbox" data-chk="${i}"${v[i] === "1" ? " checked" : ""}> ${x}</label>`).join("")}</div></details>`;
+  return `<details class="dt"><summary>İşlem öncesi kontrol <span id="chkN" class="mono">${[...v].filter(c => c === "1").length}/${CHK.length}</span></summary><div class="stack" style="margin:8px 0">${CHK.map((x, i) => `<label class="chk"><input type="checkbox" data-chk="${i}"${v[i] === "1" ? " checked" : ""}> ${x}</label>`).join("")}</div></details>`;
 }
 function reviewCard() {
-  return `<details class="dt"><summary><span>Haftalık değerlendirme <small class="subtle" style="margin-left:8px">${readLocal("tj_review_" + wkKey()) ? "yazıldı ✓" : "bu haftanın notu"}</small></span></summary><textarea class="inp" rows="4" id="wkNote" aria-label="Haftalık değerlendirme" placeholder="Bu hafta neyi iyi yaptım, neyi tekrarlamayacağım?" style="margin:8px 0">${esc(readLocal("tj_review_" + wkKey()))}</textarea></details>`;
+  return `<details class="dt"><summary><span>Haftalık değerlendirme <small class="subtle" style="margin-left:6px">${readLocal("tj_review_" + wkKey()) ? "yazıldı ✓" : "bu haftanın notu"}</small></span></summary><textarea class="inp" rows="4" id="wkNote" aria-label="Haftalık değerlendirme" placeholder="Bu hafta neyi iyi yaptım, neyi tekrarlamayacağım?" style="margin:8px 0">${esc(readLocal("tj_review_" + wkKey()))}</textarea></details>`;
 }
 const OPENS = new Set(),
   dKey = d => {
@@ -235,17 +232,16 @@ document.addEventListener("change", e => {
 });
 function breakdownTable(title, rows) {
   if (!rows.length) return "";
-  const widest = Math.max(1, ...rows.map(r => Math.abs(r.net)));
   return `<div><h2 class="h2t" style="margin-bottom:8px">${esc(title)}</h2>
 <div class="card p0" style="overflow-x:auto"><table class="tbl">
 <thead><tr><th style="text-align:left">${esc(title)}</th><th>İşlem</th><th>Kazanç</th><th>Net</th></tr></thead>
-<tbody>${rows.map(r => `<tr><td>${esc(r.key)}</td><td class="r mono">${r.n}</td><td class="r mono">${Math.round(r.winRate)}%</td><td class="r net ${pnlClass(r.net)}">${money(r.net)}<i style="--w:${(Math.abs(r.net) / widest).toFixed(3)}" aria-hidden="true"></i></td></tr>`).join("")}</tbody>
+<tbody>${rows.map(r => `<tr><td>${esc(r.key)}</td><td class="r mono">${r.n}</td><td class="r mono">${Math.round(r.winRate)}%</td><td class="r mono" style="color:var(--${pnlClass(r.net)})">${money(r.net)}</td></tr>`).join("")}</tbody>
 </table></div></div>`;
 }
 
 function equityChart(points) {
   if (points.length < 2)
-    return `<div class="card h44 muted">Equity eğrisi için kapanmış işlem gerekli.</div>`;
+    return `<div class="card h44 muted" style="font-size:15px">Equity eğrisi için kapanmış işlem gerekli.</div>`;
   const W = 640,
     H = 176,
     pt = 10,
@@ -270,12 +266,13 @@ function equityChart(points) {
   let d = `M ${X(0).toFixed(1)} ${Y(points[0].equity).toFixed(1)}`;
   for (let i = 1; i < points.length; i++)
     d += ` L ${X(i).toFixed(1)} ${Y(points[i].equity).toFixed(1)}`;
-  return `<div class="card"><div class="eq-h"><span class="sect-h">Kümülatif P&L</span><span id="eqread" class="mono muted"></span></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px"><span style="font-weight:500;letter-spacing:.04em;color:var(--muted)">Kümülatif P&L</span><span id="eqread" class="mono muted"></span></div>
 <div class="eqwrap"><svg id="eqsvg" role="img" aria-label="Kümülatif P&amp;L eğrisi" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="touch-action:pan-y;cursor:crosshair">
+<defs><linearGradient id="eqFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.16"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
 ${ticks.map(t => `<line x1="0" x2="${W}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="var(--border)"/>`).join("")}
 ${mn < 0 && mx > 0 ? `<line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border)" stroke-dasharray="3"/>` : ""}
-<path d="${d} L ${W} ${H - pb} L 0 ${H - pb} Z" class="eqarea"/>
-<path d="${d}" class="eqline" vector-effect="non-scaling-stroke"/>
+<path d="${d} L ${W} ${H - pb} L 0 ${H - pb} Z" class="eqfill" fill="url(#eqFill)"/>
+<path d="${d}" class="eqfill" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
 <line id="eqcur" y1="${pt}" y2="${H - pb}" stroke="var(--fg)" stroke-opacity=".35" opacity="0"/>
 </svg>${ticks.map(t => `<span class="eqt mono" style="top:${((Y(t) / H) * 100).toFixed(1)}%">${money(t, 0).replace("+", "")}</span>`).join("")}</div></div>`;
 }
@@ -308,11 +305,10 @@ function calendarHeat(trades) {
     (!c.n ? "c none" : c.net > 0 ? "c win" : c.net < 0 ? "c loss" : "c zero") +
     (c.date === td ? " today" : "");
   const mnet = cells.reduce((a, c) => a + c.net, 0);
-  const widest = Math.max(1, ...cells.map(c => Math.abs(c.net)));
-  return `<div class="card"><div class="cal-h"><button type="button" class="btn secondary" data-act="calprev" aria-label="Önceki ay">‹</button><p>${MONTHS[month]} ${year}<br><span class="${pnlClass(mnet)}">${money(mnet)}</span></p><button type="button" class="btn secondary" data-act="calnext" aria-label="Sonraki ay">›</button></div>
+  return `<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><button type="button" class="btn sm ghost" data-act="calprev" aria-label="Önceki ay">‹</button><p style="font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--muted)">${MONTHS[month]} ${year} · <span class="mono ${pnlClass(mnet)}">${money(mnet)}</span></p><button type="button" class="btn sm ghost" data-act="calnext" aria-label="Sonraki ay">›</button></div>
 <div class="heat">${["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"].map(d => `<div class="h">${d}</div>`).join("")}
 ${Array.from({ length: offset }, () => "<div></div>").join("")}
-${cells.map(c => `<div class="${tone(c)}" style="--k:${(Math.abs(c.net) / widest).toFixed(2)}" title="${c.date} · ${c.n} işlem · ${money(c.net)}" data-tip="${c.date} · ${c.n} işlem · ${money(c.net)}">${Number(c.date.slice(8))}</div>`).join("")}
+${cells.map(c => `<div class="${tone(c)}" title="${c.date} · ${c.n} işlem · ${money(c.net)}" data-tip="${c.date} · ${c.n} işlem · ${money(c.net)}">${Number(c.date.slice(8))}</div>`).join("")}
 </div></div>`;
 }
 /** "Tüm hesaplar" toplamı para birimi çevirmez; hesaplar farklı birimdeyse bunu söyler. */
@@ -337,10 +333,9 @@ function viewInsights() {
   const trades = filterAccount(state.trades, state.filterAccountId).filter(inRange);
   const s = summarize(trades);
   if (!s.closed) {
-    const filtered = state.filterAccountId !== "all" || RANGE !== "all";
-    return `<div class="stack4">${filtered ? `<div class="ins-filters">${accChips()}${rangeChips()}</div>` : ""}<div class="blank"><h1>Analiz</h1><p>İstatistik için kapanmış işlem gerekli.</p></div></div>`;
+    return `<div style="padding:64px 0;text-align:center"><h1 style="font-size:24px;font-weight:500;letter-spacing:-.02em">Analiz</h1><p class="muted" style="margin-top:8px;font-size:15px">İstatistik için kapanmış işlem gerekli.</p></div>`;
   }
-  const stats = `<h2 class="h2t">Ayrıntılı ölçüler</h2><div class="g3">
+  const stats = `<div class="g3">
 ${kpi("Kapanan", String(s.closed), "", "sm", "Kapanmış işlem sayısı.")}
 ${kpi("Maks. düşüş", money(-s.maxDd), s.maxDd ? "dn" : "muted", "sm", "Zirveden en büyük geri çekilme (tutar).")}
 ${kpi("Düşüş %", s.ddPct == null ? "—" : "−" + pct(s.ddPct), s.ddPct ? "dn" : "muted", "sm", "Aynı geri çekilme, bakiyeye göre yüzde.")}
@@ -386,7 +381,7 @@ ${kpi("Ort. R", s.avgR == null ? (s.closed ? "Stop yok" : "—") : formatR(s.avg
 </div>${equityChart(equityPoints(trades))}${G(ddCard(trades) + insightsCard(trades))}${stats}`;
   if (!body.replace(/<[^>]*>/g, "").trim())
     body =
-      '<p class="blank">Bu bölüm için etiketli işlem yok. İşlem eklerken Ayrıntılar bölümünden etiket seç.</p>';
+      '<p class="muted" style="padding:40px 0;text-align:center">Bu bölüm için etiketli işlem yok. İşlem eklerken Ayrıntılar bölümünden etiket seç.</p>';
   return `<div class="stack">
 <h1 class="vh">Analiz</h1>
 <div class="ins-filters">${accChips()}${rangeChips()}</div>
@@ -402,8 +397,8 @@ Core.nav({
   path: "/insights",
   label: "Analiz",
   order: 40,
-  side: `<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 6-7"/>`,
-  bottom: `<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 6-7"/>`,
+  side: `<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 13l3-3 4 4 5-6"/>`,
+  bottom: `<path d="M5 20V11M12 20V4M19 20v-6"/>`,
 });
 Core.route("/insights", { nav: "/insights", view: viewInsights });
 // Prop limiti, kontrol listesi ve haftalık not bu dosyanın kartlarıdır; Bugün/Ekle ekranlarına slotla girerler

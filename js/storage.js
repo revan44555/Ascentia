@@ -248,45 +248,39 @@ async function writeFile() {
     return false;
   }
 }
-/** askLoad(mesaj) → Promise<"yes"|"alt"|"no">: yes = dosyadan yükle, alt = dosyanın üzerine yaz,
- * no = vazgeç (bağlantı kurulmaz, dosyaya dokunulmaz). Varsayılan: tarayıcının confirm'i. */
-async function linkFile(askLoad = async m => (confirm(m) ? "yes" : "alt")) {
+async function linkFile() {
   try {
-    const picked = await window.showSaveFilePicker({
+    fh = await window.showSaveFilePicker({
       suggestedName: "ascentia-defter.json",
       types: [{ description: "Ascentia defteri", accept: { "application/json": [".json"] } }],
     });
-    let load = "alt";
-    let raw = null;
-    try {
-      const f = await picked.getFile();
-      if (f.size > 0) {
-        raw = JSON.parse(await f.text());
-        if (raw && Array.isArray(raw.trades) && raw.trades.length && Array.isArray(raw.accounts))
-          load = await askLoad(
-            "Bu dosyada " +
-              raw.trades.length +
-              " işlem var.\n\nTamam = dosyadan yükle\nİptal = dosyanın üzerine mevcut defter yazılır"
-          );
-        else raw = null;
-      }
-    } catch (e) {
-      raw = null;
-    }
-    if (load === "no") return; // Esc / Vazgeç: hiçbir şey değişmez
-    fh = picked;
     await kvSet("fh", fh);
     state.fileName = fh.name;
     state.file = "ok";
-    if (load === "yes" && raw) {
-      // kullanıcı az önce onayladı: restoreJson tekrar sormasın
-      const n = restoreJson(raw, true);
-      if (n != null) {
-        saveTrades(state.trades);
-        saveAccounts(state.accounts);
-        saveTags(state.tags);
+    try {
+      const f = await fh.getFile();
+      if (f.size > 0) {
+        const raw = JSON.parse(await f.text());
+        if (
+          raw &&
+          Array.isArray(raw.trades) &&
+          raw.trades.length &&
+          Array.isArray(raw.accounts) &&
+          confirm(
+            "Bu dosyada " +
+              raw.trades.length +
+              " işlem var.\n\nTamam = dosyadan yükle\nİptal = dosyanın üzerine mevcut defter yazılır"
+          )
+        ) {
+          const n = restoreJson(raw, !state.trades.length);
+          if (n != null) {
+            saveTrades(state.trades);
+            saveAccounts(state.accounts);
+            saveTags(state.tags);
+          }
+        }
       }
-    }
+    } catch (e) {}
     const ok = await writeFile();
     toast(ok ? "Dosyaya bağlandı" : "Dosyaya yazılamadı", ok ? "" : "err");
   } catch (e) {}
@@ -408,7 +402,7 @@ function applyTheme() {
   document.documentElement.classList.toggle("light", state.theme === "light");
   document.documentElement.classList.toggle("dark", state.theme !== "light");
   const tc = document.querySelector("meta[name=theme-color]");
-  if (tc) tc.content = state.theme === "light" ? "#ecedf4" : "#11152a";
+  if (tc) tc.content = state.theme === "light" ? "#f2f5ef" : "#08110f";
 }
 
 function restoreJson(raw, silent) {

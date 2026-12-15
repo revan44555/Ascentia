@@ -253,9 +253,9 @@ function resetAllStores() {
   });
   saveBackupStamp("");
 }
-/** JSON yedeğini geri yükler ve kaydeder (confirmed: ekran onayı zaten aldıysa tekrar sorulmaz). Yüklenen işlem sayısı; vazgeçildiyse/geçersizse null. */
-function restoreBackup(raw, confirmed) {
-  const n = restoreJson(raw, confirmed || !state.trades.length);
+/** JSON yedeğini geri yükler ve kaydeder. Yüklenen işlem sayısı; vazgeçildiyse/geçersizse null. */
+function restoreBackup(raw) {
+  const n = restoreJson(raw, !state.trades.length);
   if (n == null) return null;
   saveTrades(state.trades);
   saveAccounts(state.accounts);
